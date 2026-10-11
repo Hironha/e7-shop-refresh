@@ -21,7 +21,7 @@ def test_summarize() -> None:
         covenant_gold=3_864_000,
         covenant_rating=21 / 180,
         mystics=5,
-        msytic_medals=250,
+        mystic_medals=250,
         mystic_gold=1_400_000,
         mystic_rating=5 / 180,
         skystones=540,

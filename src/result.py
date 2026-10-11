@@ -8,7 +8,7 @@ class Ok[T]:
 
     @staticmethod
     def is_ok[U, E](result: Result[U, E]) -> TypeGuard[Ok[U]]:
-        return result.__is_ok()
+        return result._is_ok()
 
     @staticmethod
     def get[U, E](result: Result[U, E]) -> U | None:
@@ -16,7 +16,7 @@ class Ok[T]:
             return result.value
         return None
 
-    def __is_ok(self) -> Literal[True]:
+    def _is_ok(self) -> Literal[True]:
         return True
 
 
@@ -26,7 +26,7 @@ class Error[E]:
 
     @staticmethod
     def is_error[T, U](result: Result[T, U]) -> TypeGuard[Error[U]]:
-        return not result.__is_ok()
+        return not Ok.is_ok(result)
 
     @staticmethod
     def get[T, U](result: Result[T, U]) -> U | None:
@@ -34,7 +34,7 @@ class Error[E]:
             return result.error
         return None
 
-    def __is_ok(self) -> Literal[False]:
+    def _is_ok(self) -> Literal[False]:
         return False
 
 
