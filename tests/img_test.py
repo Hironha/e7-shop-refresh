@@ -91,3 +91,17 @@ def test_match_mystic_sift():
         processor = ImageProcessor(templ)
         result = processor.match_loc_sift(mystic)
         assert result is not None, "should match in all templates"
+
+
+def test_match_frienship_sift():
+    templ = cv2.imread(os.path.join("assets", "shop-with-friendship.png"))
+    if templ is None:
+        pytest.fail("should be able to load shop-with-friendship.png")
+
+    mystic = cv2.imread(os.path.join("assets", "friendship-points.png"))
+    if mystic is None:
+        pytest.fail("should be able to load friendship image")
+
+    processor = ImageProcessor(templ)
+    result = processor.match_loc_sift(mystic)
+    assert result is not None, "should match in all templates"

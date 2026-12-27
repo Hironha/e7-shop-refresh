@@ -29,6 +29,7 @@ PROGRAM_NAME = "e7-shop-refresh"
 EPIC7_TITLES = ["Epic Seven"]
 COVENANT_MEDALS = "Covenant Medals"
 MYSTIC_MEDALS = "Mystic Medals"
+FRIENDSHIP_POINTS = "Friendship Points"
 
 
 class Window:
@@ -323,6 +324,13 @@ def handle_shop_refresh(args: argparse.Namespace) -> None:
 
     items = [covenant, mystic]
 
+    friendship = args.friendship is not None
+    if friendship:
+        friendship_img = cv2.imread(os.path.join("assets", "friendship-points.png"))
+        assert friendship_img is not None, "Failed loading friendship image"
+        friendship = ShopItem(friendship_img, FRIENDSHIP_POINTS)
+        items.append(friendship)
+
     window = find_epic_seven_window()
     if window is None:
         logger.error("Epic Seven game window not found on current screen")
@@ -518,6 +526,15 @@ def main():
         default=None,
         metavar="N",
         help="Enable verbose output with logs on DEBUG level",
+    )
+    refresh_parser.add_argument(
+        "--friendship",
+        nargs="?",
+        type=bool,
+        const=False,
+        default=None,
+        metavar="N",
+        help="Include Friendship Points as a buying option",
     )
     refresh_parser.set_defaults(func=handle_shop_refresh)
 
