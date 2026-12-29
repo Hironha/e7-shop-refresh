@@ -429,22 +429,28 @@ def build_summary_grid_data(summary: MetricsSummary) -> list[list[str]]:
     ]
 
 
-def handle_metrics_head(storage: MetricsStorage, logger: Logger, head: int) -> None:
+def handle_metrics_head(
+    storage: MetricsStorage,
+    logger: Logger,
+    head: int,
+    before: dt.datetime | None,
+    after: dt.datetime | None,
+) -> None:
     if head <= 0:
         logger.error("Metrics head <n> should be greater than 0")
         return
 
-    head_metrics: list[RefreshMetric]
-    match storage.head(head):
-        case Ok(m):
-            head_metrics = m
-        case Error(e):
-            logger.error(f"Failed getting first {head} metrics from storage: {e}")
-            return
+    metrics_result = storage.head(head, before, after)
+    if Error.is_error(metrics_result):
+        error = metrics_result.error
+        logger.error(f"Failed getting first {head} metrics from storage: {error}")
+        return
+
+    metrics = Ok.unwrap(metrics_result)
 
     processor = MetricsProcessor()
-    overview = processor.overview(head_metrics)
-    summary = processor.summarize(head_metrics)
+    overview = processor.overview(metrics)
+    summary = processor.summarize(metrics)
     grid_data = build_overview_grid_data(overview, summary)
 
     grid_builder = ascii.GridBuilder()
@@ -453,12 +459,18 @@ def handle_metrics_head(storage: MetricsStorage, logger: Logger, head: int) -> N
     return
 
 
-def handle_metrics_tail(storage: MetricsStorage, logger: Logger, tail: int) -> None:
+def handle_metrics_tail(
+    storage: MetricsStorage,
+    logger: Logger,
+    tail: int,
+    before: dt.datetime | None,
+    after: dt.datetime | None,
+) -> None:
     if tail <= 0:
         logger.error("Metrics tail <n> should be greater than 0")
         return
     tail_metrics: list[RefreshMetric]
-    match storage.tail(tail):
+    match storage.tail(tail, before, after):
         case Ok(m):
             tail_metrics = m
         case Error(e):
@@ -481,23 +493,32 @@ def handle_calculate_metrics(args: argparse.Namespace) -> None:
     filepath = pathlib.Path.cwd().joinpath("metrics.csv")
     storage = MetricsStorage(str(filepath), logger)
 
+    # TODO: improve parsing of received ISO datetime to not accept only RFC 3339,
+    # but also allow date ISO 8601, by automatically converting to RFC 3339 and
+    # setting default timezone to UTC
+    before: dt.datetime | None = None
+    if args.before is not None:
+        before = dt.datetime.fromisoformat(str(args.before))
+
+    after: dt.datetime | None = None
+    if args.after is not None:
+        after = dt.datetime.fromisoformat(str(args.after))
+
     if args.head is not None:
-        handle_metrics_head(storage, logger, int(args.head))
+        handle_metrics_head(storage, logger, int(args.head), before, after)
         return
     elif args.tail is not None:
-        handle_metrics_tail(storage, logger, int(args.tail))
+        handle_metrics_tail(storage, logger, int(args.tail), before, after)
         return
 
-    all_metrics: list[RefreshMetric]
-    match storage.get_all_metrics():
-        case Ok(metrics):
-            all_metrics = metrics
-        case Error(error):
-            logger.error(f"Failed getting all metrics from storage: {error}")
-            return
+    metrics_result = storage.filter_metrics(before, after)
+    if Error.is_error(metrics_result):
+        logger.error(f"Failed getting metrics from storage: {metrics_result.error}")
+        return
 
+    metrics = Ok.unwrap(metrics_result)
     processor = MetricsProcessor()
-    summary = processor.summarize(all_metrics)
+    summary = processor.summarize(metrics)
     grid_data = build_summary_grid_data(summary)
 
     builder = ascii.GridBuilder()
@@ -561,6 +582,24 @@ def main():
         default=None,
         metavar="N",
         help="Show last <n> refresh metrics.",
+    )
+
+    date_filter = metrics_parser.add_argument_group()
+    date_filter.add_argument(
+        "--before",
+        nargs="?",
+        type=str,
+        default=None,
+        metavar="D",
+        help="Filter metrics with date before specified ISO date",
+    )
+    date_filter.add_argument(
+        "--after",
+        nargs="?",
+        type=str,
+        default=None,
+        metavar="D",
+        help="Filter metrics with date after specified ISO date",
     )
     metrics_parser.set_defaults(func=handle_calculate_metrics)
 

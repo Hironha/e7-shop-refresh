@@ -11,6 +11,12 @@ class Ok[T]:
         return result._is_ok()
 
     @staticmethod
+    def unwrap[U, E](result: Result[U, E]) -> U:
+        value = Ok.get(result)
+        assert value is not None, "Result is not Ok"
+        return value
+
+    @staticmethod
     def get[U, E](result: Result[U, E]) -> U | None:
         if Ok.is_ok(result):
             return result.value

@@ -46,7 +46,7 @@ class MetricsStorage:
         filepath = self.__filepath
         if not os.path.exists(filepath) or os.path.getsize(filepath) == 0:
             self.__logger.error(
-                f"Failed getting all metrics from {filepath}. File empty or not found."
+                f"Failed reading metrics from {filepath}. File empty or not found."
             )
             return Ok([])
 
@@ -66,7 +66,40 @@ class MetricsStorage:
 
             return Ok(metrics)
 
-    def tail(self, n: int) -> Result[list[RefreshMetric], str]:
+    def filter_metrics(
+        self, before: dt.datetime | None = None, after: dt.datetime | None = None
+    ) -> Result[list[RefreshMetric], str]:
+        filepath = self.__filepath
+        if not os.path.exists(filepath) or os.path.getsize(filepath) == 0:
+            self.__logger.error(
+                f"Failed reading metrics from {filepath}. File empty or not found."
+            )
+            return Ok([])
+
+        with open(filepath, mode="r", newline="", encoding="utf-8") as f:
+            reader = csv.reader(f)
+            headers = next(reader)
+            if headers is None or headers != self.__headers:
+                return Error("Missing or invalid headers from CSV file")
+
+            metrics: list[RefreshMetric] = []
+            for row in reader:
+                result = self.__deserialize_metric(row)
+                if Error.is_error(result):
+                    return result
+
+                deserialized = Ok.unwrap(result)
+                if self.__is_filter_applied_to(deserialized, before, after):
+                    metrics.append(deserialized)
+
+            return Ok(metrics)
+
+    def tail(
+        self,
+        n: int,
+        before: dt.datetime | None = None,
+        after: dt.datetime | None = None,
+    ) -> Result[list[RefreshMetric], str]:
         filepath = self.__filepath
         if not os.path.exists(filepath) or os.path.getsize(filepath) == 0:
             self.__logger.error(
@@ -87,15 +120,22 @@ class MetricsStorage:
                 if len(metrics) >= n:
                     break
 
-                match self.__deserialize_metric(row):
-                    case Ok(metric):
-                        metrics.append(metric)
-                    case error:
-                        return error
+                result = self.__deserialize_metric(row)
+                if Error.is_error(result):
+                    return result
+
+                deserialized = Ok.unwrap(result)
+                if self.__is_filter_applied_to(deserialized, before, after):
+                    metrics.append(deserialized)
 
             return Ok(metrics)
 
-    def head(self, n: int) -> Result[list[RefreshMetric], str]:
+    def head(
+        self,
+        n: int,
+        before: dt.datetime | None = None,
+        after: dt.datetime | None = None,
+    ) -> Result[list[RefreshMetric], str]:
         filepath = self.__filepath
         if not os.path.exists(filepath) or os.path.getsize(filepath) == 0:
             self.__logger.error(
@@ -114,11 +154,13 @@ class MetricsStorage:
                 if len(metrics) >= n:
                     break
 
-                match self.__deserialize_metric(row):
-                    case Ok(metric):
-                        metrics.append(metric)
-                    case error:
-                        return error
+                result = self.__deserialize_metric(row)
+                if Error.is_error(result):
+                    return result
+
+                deserialized = Ok.unwrap(result)
+                if self.__is_filter_applied_to(deserialized, before, after):
+                    metrics.append(deserialized)
 
             return Ok(metrics)
 
@@ -137,6 +179,20 @@ class MetricsStorage:
         mystic_count = int(row[3])
         return Ok(RefreshMetric(created_at, iterations, covenant_count, mystic_count))
 
+    def __is_filter_applied_to(
+        self,
+        metric: RefreshMetric,
+        before: dt.datetime | None,
+        after: dt.datetime | None,
+    ) -> bool:
+        if before is not None and after is not None:
+            return metric.created_at > after and metric.created_at < before
+        if before is not None:
+            return metric.created_at < before
+        if after is not None:
+            return metric.created_at > after
+        return True
+
 
 @dataclass(frozen=True)
 class MetricsSummary:
@@ -151,6 +207,22 @@ class MetricsSummary:
     mystic_rating: float
     skystones: int
     gold: int
+
+    @staticmethod
+    def empty() -> MetricsSummary:
+        return MetricsSummary(
+            iterations=0,
+            covenants=0,
+            covenant_bookmarks=0,
+            covenant_gold=0,
+            covenant_rating=0,
+            mystics=0,
+            mystic_medals=0,
+            mystic_gold=0,
+            mystic_rating=0,
+            skystones=0,
+            gold=0,
+        )
 
 
 @dataclass(frozen=True)
@@ -178,6 +250,9 @@ class MetricsProcessor:
         self.__gold_per_mystic = 280_000
 
     def summarize(self, metrics: list[RefreshMetric]) -> MetricsSummary:
+        if len(metrics) == 0:
+            return MetricsSummary.empty()
+
         iterations = 0
         covenants = 0
         mystics = 0
